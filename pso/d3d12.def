@@ -1,0 +1,14 @@
+LIBRARY d3d12.dll
+; Ordinals match Microsoft's d3d12.dll (and D3DMetal's): games linked against d3d12.lib may import by number.
+; Unreal Engine 5 delay-loads #101 (D3D12CreateDevice) and #102 (D3D12GetDebugInterface); without these numbers
+; the import fails (c06d007f) inside Unreal's adapter test and it reports "DirectX 12 is not supported".
+EXPORTS
+    D3D12CreateDevice = ferry_D3D12CreateDevice @101
+    D3D12GetDebugInterface = ferry_D3D12GetDebugInterface @102
+    D3D12CreateRootSignatureDeserializer = ferry_D3D12CreateRootSignatureDeserializer @106
+    D3D12CreateVersionedRootSignatureDeserializer = ferry_D3D12CreateVersionedRootSignatureDeserializer @107
+    D3D12EnableExperimentalFeatures = ferry_D3D12EnableExperimentalFeatures @108
+    D3D12SerializeRootSignature = ferry_D3D12SerializeRootSignature @109
+    D3D12SerializeVersionedRootSignature = ferry_D3D12SerializeVersionedRootSignature @110
+    D3D12GetInterface = ferry_D3D12GetInterface @111
+    FerryPsoCacheVersion = ferry_version @200

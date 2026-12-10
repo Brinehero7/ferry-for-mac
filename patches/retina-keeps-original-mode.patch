@@ -1,0 +1,28 @@
+--- a/dlls/winemac.drv/display.c
++++ b/dlls/winemac.drv/display.c
+@@ -733,6 +733,25 @@
+     best_display_mode = NULL;
+ 
+     count = CFArrayGetCount(display_modes);
++
++    /* Ferry: ferry_retina_keeps_original_mode. In Retina mode only the mode the Mac started in is offered at its
++     * full pixel size, and only at its own refresh rate. A game asking for that same size at another rate (Source
++     * asks for 60 Hz; a ProMotion panel runs at 120) used to match a non-Retina duplicate of the mode: the whole
++     * display dropped to 1x and the game's view was laid out at half size in one corner. The size already fits, so
++     * stay in the original mode. */
++    if (retina_enabled && desc && devmode->dmPelsWidth == desc->pixel_width && devmode->dmPelsHeight == desc->pixel_height)
++    {
++        for (i = 0; i < count; i++)
++        {
++            CGDisplayModeRef display_mode = (CGDisplayModeRef)CFArrayGetValueAtIndex(display_modes, i);
++            if (display_mode_matches_descriptor(display_mode, desc))
++            {
++                TRACE("Requested size is the original Retina mode %ld; keeping it for %d Hz\n", i, (int)devmode->dmDisplayFrequency);
++                return display_mode;
++            }
++        }
++    }
++
+     for (i = 0; i < count; i++)
+     {
+         CGDisplayModeRef display_mode = (CGDisplayModeRef)CFArrayGetValueAtIndex(display_modes, i);

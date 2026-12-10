@@ -1,0 +1,61 @@
+--- a/dlls/winegstreamer/video_decoder.c
++++ b/dlls/winegstreamer/video_decoder.c
+@@ -590,6 +590,13 @@
+ 
+     wine_get_host_version( &sysname, NULL );
+     return !strcmp( sysname, "Darwin" );
++}
++
++static BOOL ferry_offer_nv12(void)
++{
++    char v[4];
++    DWORD n = GetEnvironmentVariableA( "FERRY_MF_NV12", v, sizeof(v) );
++    return n == 1 && v[0] == '1';
+ }
+ 
+ static HRESULT WINAPI transform_GetOutputAvailableType(IMFTransform *iface, DWORD id,
+@@ -605,8 +612,9 @@
+     if (index >= decoder->output_type_count)
+         return MF_E_NO_MORE_TYPES;
+ 
+-    /* CW HACK 26265 */
+-    if (is_macos() && IsEqualGUID(decoder->output_types[index], &MFVideoFormat_NV12))
++    /* CW HACK 26265. ferry_mf_nv12: FERRY_MF_NV12=1 keeps NV12 on offer; Unreal's Electra player takes nothing else
++     * and showed black with no sound (Poppy Playtime Chapter 5's intro). */
++    if (is_macos() && IsEqualGUID(decoder->output_types[index], &MFVideoFormat_NV12) && !ferry_offer_nv12())
+     {
+         WARN("Skipping NV12 output format\n");
+         index++;
+@@ -867,7 +875,7 @@
+             return hr;
+ 
+         uninit_allocator(decoder);
+-        if (param)
++        if (param || ferry_offer_nv12())
+             decoder->output_info.dwFlags |= MFT_OUTPUT_STREAM_PROVIDES_SAMPLES;
+         else
+             decoder->output_info.dwFlags &= ~MFT_OUTPUT_STREAM_PROVIDES_SAMPLES;
+@@ -1673,8 +1681,10 @@
+     if (FAILED(hr = MFCreateAttributes(&decoder->attributes, 16)))
+         goto failed;
+     if (FAILED(hr = IMFAttributes_SetUINT32(decoder->attributes, &MF_LOW_LATENCY, FALSE))
+-            || FAILED(hr = IMFAttributes_SetUINT32(decoder->attributes, &MF_SA_D3D_AWARE, TRUE))
+-            || FAILED(hr = IMFAttributes_SetUINT32(decoder->attributes, &MF_SA_D3D11_AWARE, TRUE))
++            /* Ferry: with FERRY_MF_NV12 the decoder says it is not D3D-aware, so Unreal's Electra takes its
++             * software path instead of asking D3DMetal for an NV12 texture it cannot create. */
++            || FAILED(hr = IMFAttributes_SetUINT32(decoder->attributes, &MF_SA_D3D_AWARE, !ferry_offer_nv12()))
++            || FAILED(hr = IMFAttributes_SetUINT32(decoder->attributes, &MF_SA_D3D11_AWARE, !ferry_offer_nv12()))
+             || FAILED(hr = IMFAttributes_SetUINT32(decoder->attributes,
+                     &MFT_DECODER_EXPOSE_OUTPUT_TYPES_IN_NATIVE_ORDER, FALSE)))
+         goto failed;
+@@ -1755,6 +1765,10 @@
+     decoder->input_info.cbSize = 0x1000;
+     decoder->output_info.dwFlags = MFT_OUTPUT_STREAM_WHOLE_SAMPLES | MFT_OUTPUT_STREAM_SINGLE_SAMPLE_PER_BUFFER
+             | MFT_OUTPUT_STREAM_FIXED_SAMPLE_SIZE;
++    /* Ferry: with FERRY_MF_NV12 the decoder hands out its own 2D system-memory samples; when the caller
++     * allocates every frame, Electra and the decoder wait on each other after a couple of frames. */
++    if (ferry_offer_nv12())
++        decoder->output_info.dwFlags |= MFT_OUTPUT_STREAM_PROVIDES_SAMPLES;
+     decoder->output_info.cbSize = 1920 * 1088 * 2;
+ 
+     decoder->wg_transform_attrs.output_plane_align = 15;

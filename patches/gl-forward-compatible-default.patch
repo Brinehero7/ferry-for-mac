@@ -1,0 +1,16 @@
+--- a/dlls/winemac.drv/opengl.c	2026-11-20 23:32:26
++++ b/dlls/winemac.drv/opengl.c	2026-11-20 23:32:26
+@@ -2163,9 +2163,11 @@
+     if ((major == 3 && (minor == 2 || minor == 3)) ||
+         (major == 4 && (minor == 0 || minor == 1)))
+     {
+-        /* CW Hack 24834 */
++        /* CW Hack 24834. Ferry: on unless CX_FWD_COMPAT_GL_CTX=0 (ferry_fwd_compat_default). macOS has no other
++         * 3.2+ context, so without the bit the request can only fail (Teardown: "Failed to create OpenGL context
++         * with version 3.3"), whichever launcher started the program. */
+         const char *fwd_compat_context = getenv("CX_FWD_COMPAT_GL_CTX");
+-        if (fwd_compat_context && fwd_compat_context[0] == '1')
++        if (!fwd_compat_context || fwd_compat_context[0] != '0')
+         {
+             if (!(flags & WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB))
+                 flags |= WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB;

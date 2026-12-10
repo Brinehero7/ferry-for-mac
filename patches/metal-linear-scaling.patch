@@ -1,0 +1,15 @@
+--- a/dlls/winemac.drv/cocoa_window.m
++++ b/dlls/winemac.drv/cocoa_window.m
+@@ -985,7 +985,11 @@
+         CAMetalLayer *layer = [WineMetalLayer layer];   /* CW HACK 22435 */
+         layer.device = _device;
+         layer.framebufferOnly = YES;
+-        layer.magnificationFilter = kCAFilterNearest;
++        /* Ferry: ferry_metal_linear_scaling. A game drawing below the window's size (a lower resolution picked in
++         * the game, or an emulated display mode) is stretched by Core Animation; nearest filtering showed every pixel
++         * as a hard block. Linear blends them like a monitor's own scaler. At 1:1 both give the same pixels. */
++        layer.magnificationFilter = kCAFilterLinear;
++        layer.minificationFilter = kCAFilterLinear;
+         layer.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
+         layer.contentsScale = retina_on ? 2.0 : 1.0;
+         return layer;

@@ -1,0 +1,120 @@
+--- a/dlls/winemac.drv/cocoa_app.h
++++ b/dlls/winemac.drv/cocoa_app.h
+@@ -83,6 +83,7 @@
+     BOOL        cursorIsCurrent;
+     BOOL        cursorHidden;
+     BOOL        clientWantsCursorHidden;
++    BOOL        ferryCursorDecoupled;
+ 
+     NSTimeInterval lastSetCursorPositionTime;
+ 
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1073,7 +1073,37 @@
+                 [NSCursor unhide];
+                 cursorHidden = FALSE;
+             }
++        }
++    }
++
++    /* Ferry: while a game hides the cursor and confines it (mouse look), the real Mac pointer
++     * keeps moving under the hidden cursor. It reaches screen edges, hot corners and the Dock,
++     * and macOS shows it (shake-to-locate, edge of the window). Hold the real pointer still in
++     * the middle of the clip rect and send the game movement only. FERRY_MOUSE_DECOUPLE=0 turns
++     * this off. */
++    - (void) ferryUpdateCursorDecoupling
++    {
++        static int enabled = -1;
++        if (enabled < 0)
++        {
++            const char *v = getenv("FERRY_MOUSE_DECOUPLE");
++            enabled = !(v && v[0] == '0');
++        }
++        BOOL want = enabled && clientWantsCursorHidden && self.clippingCursor && [NSApp isActive] &&
++                    ![windowsBeingDragged count];
++        if (want && !ferryCursorDecoupled)
++        {
++            CGRect r = clipCursorHandler.cursorClipRect;
++            ferryCursorDecoupled = TRUE;
++            CGWarpMouseCursorPosition(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)));
++            CGAssociateMouseAndMouseCursorPosition(false);
+         }
++        else if (!want && ferryCursorDecoupled)
++        {
++            ferryCursorDecoupled = FALSE;
++            CGAssociateMouseAndMouseCursorPosition(true);
++            forceNextMouseMoveAbsolute = TRUE;
++        }
+     }
+ 
+     - (void) hideCursor
+@@ -1083,6 +1113,7 @@
+             clientWantsCursorHidden = TRUE;
+             [self updateCursor:TRUE];
+         }
++        [self ferryUpdateCursorDecoupling];
+     }
+ 
+     - (void) unhideCursor
+@@ -1092,6 +1123,7 @@
+             clientWantsCursorHidden = FALSE;
+             [self updateCursor:FALSE];
+         }
++        [self ferryUpdateCursorDecoupling];
+     }
+ 
+     - (void) setCursor:(NSCursor*)newCursor
+@@ -1293,7 +1325,7 @@
+             {
+                 lastSetCursorPositionTime = [[NSProcessInfo processInfo] systemUptime];
+ 
+-                CGAssociateMouseAndMouseCursorPosition(true);
++                CGAssociateMouseAndMouseCursorPosition(!ferryCursorDecoupled);
+             }
+         }
+ 
+@@ -1344,6 +1376,7 @@
+         [self setCursorPosition:NSPointToCGPoint([self flippedMouseLocation:[NSEvent mouseLocation]])];
+ 
+         [self updateWindowsForCursorClipping];
++        [self ferryUpdateCursorDecoupling];
+ 
+         return TRUE;
+     }
+@@ -1359,6 +1392,7 @@
+         lastSetCursorPositionTime = [[NSProcessInfo processInfo] systemUptime];
+ 
+         [self updateWindowsForCursorClipping];
++        [self ferryUpdateCursorDecoupling];
+ 
+         return TRUE;
+     }
+@@ -1487,7 +1521,9 @@
+                 forceNextMouseMoveAbsolute = TRUE;
+             }
+ 
+-            if (forceNextMouseMoveAbsolute || targetWindow != lastTargetWindow)
++            if (ferryCursorDecoupled && !forceNextMouseMoveAbsolute && targetWindow == lastTargetWindow)
++                absolute = FALSE;  /* Ferry: real pointer is held still; only deltas count */
++            else if (forceNextMouseMoveAbsolute || targetWindow != lastTargetWindow)
+             {
+                 absolute = TRUE;
+                 forceNextMouseMoveAbsolute = FALSE;
+@@ -2435,6 +2471,8 @@
+     {
+         NSNumber* displayID;
+         NSDictionary* modesToRealize = [latentDisplayModes autorelease];
++
++        [self ferryUpdateCursorDecoupling];
+ 
+         latentDisplayModes = [[NSMutableDictionary alloc] init];
+         for (displayID in modesToRealize)
+@@ -2484,6 +2522,8 @@
+     {
+         macdrv_event* event;
+         WineEventQueue* queue;
++
++        [self ferryUpdateCursorDecoupling];
+ 
+         [self invalidateGotFocusEvents];
+ 

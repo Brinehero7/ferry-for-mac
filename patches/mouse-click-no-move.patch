@@ -1,0 +1,107 @@
+--- a/dlls/winemac.drv/macdrv_cocoa.h
++++ b/dlls/winemac.drv/macdrv_cocoa.h
+@@ -386,6 +386,7 @@
+             int             button;
+             bool            pressed;
+             bool            command;
++            bool            no_move;    /* Ferry: pointer held still; x/y aren't the game's cursor */
+             int             x;
+             int             y;
+             unsigned long   time_ms;
+@@ -401,6 +402,7 @@
+             int             y_scroll;
+             int             x;
+             int             y;
++            bool            no_move;    /* Ferry: as mouse_button.no_move */
+             unsigned long   time_ms;
+         }                                           mouse_scroll;
+         struct {
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1521,8 +1521,15 @@
+                 forceNextMouseMoveAbsolute = TRUE;
+             }
+ 
+-            if (ferryCursorDecoupled && !forceNextMouseMoveAbsolute && targetWindow == lastTargetWindow)
+-                absolute = FALSE;  /* Ferry: real pointer is held still; only deltas count */
++            if (ferryCursorDecoupled)
++            {
++                /* Ferry: the real pointer is held still, so its position says nothing about the game's
++                 * cursor; only deltas count. Clicks, SetCapture and ClipCursor ask for an absolute
++                 * baseline here (forceNextMouseMoveAbsolute), and sending the held point snapped the
++                 * game's cursor to the middle: the camera turned on about a third of GrabPack shots. */
++                absolute = FALSE;
++                forceNextMouseMoveAbsolute = FALSE;
++            }
+             else if (forceNextMouseMoveAbsolute || targetWindow != lastTargetWindow)
+             {
+                 absolute = TRUE;
+@@ -1730,6 +1737,7 @@
+                 event->mouse_button.button = [theEvent buttonNumber];
+                 event->mouse_button.pressed = pressed;
+                 event->mouse_button.command = ([theEvent modifierFlags] & NSEventModifierFlagCommand) != 0;
++                event->mouse_button.no_move = ferryCursorDecoupled;
+                 event->mouse_button.x = floor(pt.x);
+                 event->mouse_button.y = floor(pt.y);
+                 event->mouse_button.time_ms = [self ticksForEventTime:[theEvent timestamp]];
+@@ -1812,6 +1820,7 @@
+ 
+                 event = macdrv_create_event(MOUSE_SCROLL, window);
+                 event->mouse_scroll.x = floor(pt.x);
++                event->mouse_scroll.no_move = ferryCursorDecoupled;
+                 event->mouse_scroll.y = floor(pt.y);
+                 event->mouse_scroll.time_ms = [self ticksForEventTime:[theEvent timestamp]];
+ 
+--- a/dlls/winemac.drv/mouse.c
++++ b/dlls/winemac.drv/mouse.c
+@@ -873,22 +873,23 @@
+ {
+     UINT flags = 0;
+     WORD data = 0;
++    /* Ferry: while the real pointer is held still (cursor hidden and clipped), a click's position
++     * is that held point, not the game's cursor. Moving the cursor there turned the camera. */
++    UINT move = event->mouse_button.no_move ? 0 : (MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE);
+ 
+     if (event->mouse_button.button == 0 && ferry_both_hands())
+     {
+         if (event->mouse_button.pressed && event->mouse_button.command)
+         {
+             ferry_both_down = TRUE;
+-            send_mouse_input(hwnd, event->window, MOUSEEVENTF_LEFTDOWN | MOUSEEVENTF_RIGHTDOWN | MOUSEEVENTF_ABSOLUTE
+-                             | MOUSEEVENTF_MOVE, event->mouse_button.x, event->mouse_button.y, 0, FALSE,
++            send_mouse_input(hwnd, event->window, MOUSEEVENTF_LEFTDOWN | MOUSEEVENTF_RIGHTDOWN | move, event->mouse_button.x, event->mouse_button.y, 0, FALSE,
+                              event->mouse_button.time_ms);
+             return;
+         }
+         if (!event->mouse_button.pressed && ferry_both_down)
+         {
+             ferry_both_down = FALSE;
+-            send_mouse_input(hwnd, event->window, MOUSEEVENTF_LEFTUP | MOUSEEVENTF_RIGHTUP | MOUSEEVENTF_ABSOLUTE
+-                             | MOUSEEVENTF_MOVE, event->mouse_button.x, event->mouse_button.y, 0, FALSE,
++            send_mouse_input(hwnd, event->window, MOUSEEVENTF_LEFTUP | MOUSEEVENTF_RIGHTUP | move, event->mouse_button.x, event->mouse_button.y, 0, FALSE,
+                              event->mouse_button.time_ms);
+             return;
+         }
+@@ -926,7 +927,7 @@
+         }
+     }
+ 
+-    send_mouse_input(hwnd, event->window, flags | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE,
++    send_mouse_input(hwnd, event->window, flags | move,
+                      event->mouse_button.x, event->mouse_button.y,
+                      data, FALSE, event->mouse_button.time_ms);
+ }
+@@ -967,11 +968,11 @@
+           event->mouse_scroll.time_ms, (NtGetTickCount() - event->mouse_scroll.time_ms));
+ 
+     if (event->mouse_scroll.y_scroll)
+-        send_mouse_input(hwnd, event->window, MOUSEEVENTF_WHEEL | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE,
++        send_mouse_input(hwnd, event->window, MOUSEEVENTF_WHEEL | (event->mouse_scroll.no_move ? 0 : MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE),
+                          event->mouse_scroll.x, event->mouse_scroll.y,
+                          event->mouse_scroll.y_scroll, FALSE, event->mouse_scroll.time_ms);
+     if (event->mouse_scroll.x_scroll)
+-        send_mouse_input(hwnd, event->window, MOUSEEVENTF_HWHEEL | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE,
++        send_mouse_input(hwnd, event->window, MOUSEEVENTF_HWHEEL | (event->mouse_scroll.no_move ? 0 : MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE),
+                          event->mouse_scroll.x, event->mouse_scroll.y,
+                          event->mouse_scroll.x_scroll, FALSE, event->mouse_scroll.time_ms);
+ }

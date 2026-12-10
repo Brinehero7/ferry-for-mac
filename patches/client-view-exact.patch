@@ -1,0 +1,18 @@
+--- a/dlls/winemac.drv/window.c
++++ b/dlls/winemac.drv/window.c
+@@ -1185,6 +1185,15 @@
+ 
+     if (!(data = get_win_data(toplevel))) return;
+     OffsetRect(&rect, data->rects.client.left - data->rects.visible.left, data->rects.client.top - data->rects.visible.top);
++    /* Ferry: ferry_client_view_exact. GetClientRect at the raw DPI scales through a whole-number DPI (284 for 284.05
++     * with a 2336x1510 desktop on a 3456x2234 screen), so a full-screen game's Metal view came out 3455 wide and its
++     * last pixel column showed the black layer behind it (measured 2026-12-08). A top-level window's own client area
++     * is already known in raw pixels: use it. */
++    if (toplevel == hwnd)
++    {
++        rect = data->rects.client;
++        OffsetRect(&rect, -data->rects.visible.left, -data->rects.visible.top);
++    }
+     macdrv_set_view_frame(surface->cocoa_view, cgrect_from_rect(rect));
+     macdrv_set_view_superview(surface->cocoa_view, toplevel == hwnd ? NULL : data->client_view, data->cocoa_window, NULL, NULL);
+     release_win_data(data);

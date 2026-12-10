@@ -1,0 +1,62 @@
+--- a/dlls/kernelbase/process.c
++++ b/dlls/kernelbase/process.c
+@@ -499,7 +499,37 @@
+     RtlFreeUnicodeString( &titleW );
+     return ret;
+ }
++
++/***********************************************************************
++ *           chromium_needs_in_process_gpu
++ *
++ * Ferry: Chromium's GPU process draws into a window the browser process owns. On macOS nothing can reach another
++ * process's window: win32u gives it no surface (update_visible_region, WND_OTHER_PROCESS) and DXMT refuses the swap
++ * chain, so Steam's and other launchers' windows stay black. Inside the browser process the window is local and both
++ * routes work. Only for a Chromium browser process, found by the files beside it: its children carry --type=.
++ */
++static BOOL chromium_needs_in_process_gpu( const WCHAR *app_name, const WCHAR *cmdline )
++{
++    static const WCHAR * const marks[] = { L"libcef.dll", L"v8_context_snapshot.bin" };
++    const WCHAR *slash;
++    WCHAR path[MAX_PATH];
++    unsigned int i;
++    size_t dir;
+ 
++    if (!app_name || !cmdline || wcsstr( cmdline, L"--type=" ) || wcsstr( cmdline, L"--in-process-gpu" )) return FALSE;
++    if (!(slash = wcsrchr( app_name, '\\' ))) return FALSE;
++    dir = slash + 1 - app_name;
++    for (i = 0; i < ARRAY_SIZE(marks); i++)
++    {
++        if (dir + lstrlenW( marks[i] ) >= ARRAY_SIZE(path)) continue;
++        memcpy( path, app_name, dir * sizeof(WCHAR) );
++        lstrcpyW( path + dir, marks[i] );
++        if (GetFileAttributesW( path ) != INVALID_FILE_ATTRIBUTES) return TRUE;
++    }
++    return FALSE;
++}
++
++
+ /**********************************************************************
+  *           CreateProcessInternalW   (kernelbase.@)
+  */
+@@ -564,6 +594,21 @@
+             FIXME("HACK: not starting powershell.exe.\n");
+             SetLastError( ERROR_FILE_NOT_FOUND );
+             return FALSE;
++        }
++    }
++
++    /* Ferry: see chromium_needs_in_process_gpu */
++    if (chromium_needs_in_process_gpu( app_name, tidy_cmdline ))
++    {
++        static const WCHAR switchW[] = L" --in-process-gpu";
++        DWORD len = lstrlenW( tidy_cmdline ) + ARRAY_SIZE(switchW);
++        WCHAR *longer = RtlAllocateHeap( GetProcessHeap(), 0, len * sizeof(WCHAR) );
++
++        if (longer)
++        {
++            swprintf( longer, len, L"%s%s", tidy_cmdline, switchW );
++            if (tidy_cmdline != cmd_line) RtlFreeHeap( GetProcessHeap(), 0, tidy_cmdline );
++            tidy_cmdline = longer;
+         }
+     }
+ 

@@ -1,0 +1,9 @@
+.build/
+build/
+engine/
+downloads/*
+!downloads/SHA256SUMS
+tools/
+*.log
+.claude/
+.DS_Store

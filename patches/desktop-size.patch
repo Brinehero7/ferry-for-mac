@@ -1,0 +1,43 @@
+--- a/dlls/win32u/sysparams.c
++++ b/dlls/win32u/sysparams.c
+@@ -167,6 +167,9 @@
+ static pthread_mutex_t display_lock = PTHREAD_MUTEX_INITIALIZER;
+ 
+ static BOOL emulate_modeset;
++/* Ferry: ferry_desktop_size. "EmulateModesetSize"="WxH" beside EmulateModeset: the desktop size Windows programs start
++ * with, as if a game had switched to it. 0 = the display's own mode. */
++static UINT ferry_desktop_width, ferry_desktop_height;
+ BOOL decorated_mode = TRUE;
+ UINT64 thunk_lock_callback = 0;
+ 
+@@ -2185,7 +2188,17 @@
+     else
+     {
+         if (!read_source_mode( source->key, ENUM_CURRENT_SETTINGS, &virtual ) || is_detached_mode( &virtual ))
++        {
+             virtual = physical;
++            /* Ferry: ferry_desktop_size. Only when the desktop is first set up (nothing saved yet), only on the main
++             * display, and only a size that fits; programs can still switch modes afterwards. */
++            if (emulate_modeset && ctx->is_primary && ferry_desktop_width && ferry_desktop_height &&
++                ferry_desktop_width <= physical.dmPelsWidth && ferry_desktop_height <= physical.dmPelsHeight)
++            {
++                virtual.dmPelsWidth = ferry_desktop_width;
++                virtual.dmPelsHeight = ferry_desktop_height;
++            }
++        }
+ 
+         if ((virtual_modes = get_virtual_modes( current, &physical, host_modes, host_modes_count, &virtual_count )))
+         {
+@@ -5942,6 +5955,12 @@
+         decorated_mode = IS_OPTION_TRUE( buffer[0] );
+     if (!get_config_key( hkey, appkey, "EmulateModeset", buffer, sizeof(buffer) ))
+         emulate_modeset = IS_OPTION_TRUE( buffer[0] );
++    if (!get_config_key( hkey, appkey, "EmulateModesetSize", buffer, sizeof(buffer) ))
++    {
++        WCHAR *end;
++        UINT w = wcstoul( buffer, &end, 10 ), h = (*end == 'x' || *end == 'X') ? wcstoul( end + 1, NULL, 10 ) : 0;
++        if (w >= 640 && h >= 480 && w <= 16384 && h <= 16384) { ferry_desktop_width = w; ferry_desktop_height = h; }
++    }
+ 
+ #undef IS_OPTION_TRUE
+ 
