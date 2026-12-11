@@ -105,7 +105,7 @@ public struct Engine: Sendable {
         for k in env.keys where k.hasPrefix("WINE") || k.hasPrefix("DYLD_") || k.hasPrefix("DXVK_") || k.hasPrefix("GST_") { env[k] = nil }
         env["WINEPREFIX"] = b.url.path
         if s.commandBothClick == true { env["FERRY_COMMAND_BOTH"] = "1" }
-        if s.allowTearing != true { env["FERRY_FORCE_VSYNC"] = "1" }   // winemac: no screen tearing   // winemac reads it in every process
+        if s.allowTearing == true { env["FERRY_ALLOW_TEARING"] = "1" }   // winemac forces V-Sync unless this is set   // winemac reads it in every process
         if let u = b.windowsUser { env["USER"] = u }
         env["WINEDEBUG"] = env["FERRY_WINEDEBUG"] ?? "fixme-all"
         env["PATH"] = root.appendingPathComponent("bin").path + ":/usr/bin:/bin:/usr/sbin:/sbin"

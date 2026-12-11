@@ -37,7 +37,7 @@ public struct BottleSettings: Codable, Equatable, Sendable {
     /// Optional so older ferry.json files still decode. Wine patch: command-both-click.patch (FERRY_COMMAND_BOTH).
     public var commandBothClick: Bool?
     /// true = let games tear (V-Sync not forced). nil = Ferry keeps every frame synced to the display, which
-    /// stops screen tearing. Wine patch: force-vsync.patch (FERRY_FORCE_VSYNC).
+    /// stops screen tearing. Wine patch: force-vsync.patch (on by default; FERRY_ALLOW_TEARING=1 turns it off).
     public var allowTearing: Bool?
     public var games: [String: GameSettings] = [:]
     public init() {}

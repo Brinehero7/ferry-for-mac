@@ -1,6 +1,6 @@
 --- a/dlls/winemac.drv/cocoa_main.m
 +++ b/dlls/winemac.drv/cocoa_main.m
-@@ -24,7 +24,32 @@
+@@ -24,7 +24,33 @@
  
  #include "macdrv_cocoa.h"
  #import "cocoa_app.h"
@@ -9,8 +9,9 @@
 +
 +/* Ferry: screen tearing. Every graphics route (DXMT, Mullion, D3DMetal, MoltenVK under DXVK and vkd3d)
 + * presents through a CAMetalLayer and turns its displaySyncEnabled off when a game asks for no vsync,
-+ * so frames swap mid-scan-out and the picture tears. With FERRY_FORCE_VSYNC=1 every layer keeps display
-+ * sync on, whatever it is asked: frames wait for the display's refresh (up to 120 Hz on ProMotion). */
++ * so frames swap mid-scan-out and the picture tears. Ferry keeps display sync on for every layer, whatever it
++ * is asked: frames wait for the display's refresh (up to 120 Hz on ProMotion). It is on by default inside the
++ * driver, so games started from an already-running launcher (Steam) get it too; FERRY_ALLOW_TEARING=1 turns it off. */
 +static void (*ferry_set_display_sync_orig)(id, SEL, BOOL);
 +
 +static void ferry_set_display_sync(id self, SEL cmd, BOOL enabled)
@@ -20,11 +21,11 @@
 +
 +static void ferry_install_vsync(void)
 +{
-+    const char *v = getenv("FERRY_FORCE_VSYNC");
++    const char *v = getenv("FERRY_ALLOW_TEARING");
 +    Class layer = NSClassFromString(@"CAMetalLayer");
 +    Method m;
 +
-+    if (!v || strcmp(v, "1") || !layer) return;
++    if ((v && !strcmp(v, "1")) || !layer) return;
 +    m = class_getInstanceMethod(layer, NSSelectorFromString(@"setDisplaySyncEnabled:"));
 +    if (m && !ferry_set_display_sync_orig)
 +        ferry_set_display_sync_orig = (void (*)(id, SEL, BOOL))method_setImplementation(m, (IMP)ferry_set_display_sync);
@@ -33,7 +34,7 @@
  #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
  
  
-@@ -125,6 +150,8 @@
+@@ -125,6 +151,8 @@
      NSDate* timeLimit;
      CFRunLoopSourceContext source_context = { 0 };
  
@@ -53,8 +54,8 @@
 +    static int on = -1;
 +    if (on < 0)
 +    {
-+        const char *v = getenv("FERRY_FORCE_VSYNC");
-+        on = v && !strcmp(v, "1");
++        const char *v = getenv("FERRY_ALLOW_TEARING");
++        on = !(v && !strcmp(v, "1"));
 +    }
 +    return on;
 +}
@@ -64,7 +65,7 @@
      CGLError err;
  
      if (!allow_vsync || !context->draw_hwnd) interval = 0;
-+    /* Ferry: FERRY_FORCE_VSYNC=1 keeps OpenGL games synced to the display too (see cocoa_main.m) */
++    /* Ferry: keeps OpenGL games synced to the display too, unless FERRY_ALLOW_TEARING=1 (see cocoa_main.m) */
 +    if (!interval && context->draw_hwnd && ferry_force_vsync()) interval = 1;
  
      if (interval < 0) interval = -interval;
