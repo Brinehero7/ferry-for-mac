@@ -33,6 +33,9 @@ public struct BottleSettings: Codable, Equatable, Sendable {
     }
     public var muted = false
     public var metalHUD = false
+    /// The Command key works as left + right mouse buttons together in games (tap = both click, hold = both held).
+    /// Optional so older ferry.json files still decode. Wine patch: command-both-click.patch (FERRY_COMMAND_BOTH).
+    public var commandBothClick: Bool?
     public var games: [String: GameSettings] = [:]
     public init() {}
 }

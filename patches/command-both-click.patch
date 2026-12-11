@@ -1,0 +1,72 @@
+--- a/dlls/winemac.drv/macdrv.h
++++ b/dlls/winemac.drv/macdrv.h
+@@ -245,6 +245,7 @@
+ extern BOOL query_min_max_info(HWND hwnd);
+ 
+ extern void macdrv_mouse_button(HWND hwnd, const macdrv_event *event);
++extern BOOL macdrv_ferry_command_key(HWND hwnd, const macdrv_event *event);
+ extern void macdrv_mouse_moved(HWND hwnd, const macdrv_event *event);
+ extern void macdrv_mouse_scroll(HWND hwnd, const macdrv_event *event);
+ extern void macdrv_release_capture(HWND hwnd, const macdrv_event *event);
+--- a/dlls/winemac.drv/mouse.c
++++ b/dlls/winemac.drv/mouse.c
+@@ -864,6 +864,39 @@
+ 
+ static BOOL ferry_both_down;
+ 
++/* Ferry: with FERRY_COMMAND_BOTH=1 the Command key is both mouse buttons at once, for trackpads: pressing
++ * either Command key presses left and right together, holding it holds both (two-handed grabs, aim + fire),
++ * letting go releases both. The game doesn't see Command as a key then. */
++static BOOL ferry_command_right(void)
++{
++    static int on = -1;
++    if (on < 0)
++    {
++        const char *v = getenv("FERRY_COMMAND_BOTH");
++        on = v && !strcmp(v, "1");
++    }
++    return on;
++}
++
++static BOOL ferry_command_down;
++
++BOOL macdrv_ferry_command_key(HWND hwnd, const macdrv_event *event)
++{
++    BOOL down;
++
++    if (!ferry_command_right() || (event->key.keycode != 0x37 && event->key.keycode != 0x36))
++        return FALSE;
++    down = (event->key.modifiers & NX_COMMANDMASK) != 0;  /* either Command key still held */
++    if (down != ferry_command_down)
++    {
++        ferry_command_down = down;
++        send_mouse_input(hwnd, event->window, down ? MOUSEEVENTF_LEFTDOWN | MOUSEEVENTF_RIGHTDOWN
++                                           : MOUSEEVENTF_LEFTUP | MOUSEEVENTF_RIGHTUP,
++                         0, 0, 0, FALSE, event->key.time_ms);
++    }
++    return TRUE;
++}
++
+ /***********************************************************************
+  *              macdrv_mouse_button
+  *
+@@ -877,7 +910,7 @@
+      * is that held point, not the game's cursor. Moving the cursor there turned the camera. */
+     UINT move = event->mouse_button.no_move ? 0 : (MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_MOVE);
+ 
+-    if (event->mouse_button.button == 0 && ferry_both_hands())
++    if (event->mouse_button.button == 0 && ferry_both_hands() && !ferry_command_right())
+     {
+         if (event->mouse_button.pressed && event->mouse_button.command)
+         {
+--- a/dlls/winemac.drv/keyboard.c
++++ b/dlls/winemac.drv/keyboard.c
+@@ -975,6 +975,8 @@
+                 event->key.keycode, event->key.modifiers);
+ 
+     thread_data->last_modifiers = event->key.modifiers;
++
++    if (macdrv_ferry_command_key(hwnd, event)) return;
+ 
+     if (event->key.keycode < ARRAY_SIZE(thread_data->keyc2vkey))
+     {

@@ -477,6 +477,9 @@ struct BottleSettingsSheet: View {
                     Text("High (Retina) · \(ScreenSize.text(retina: true))").tag(AppModel.Resolution.high)
                 } label: { Text("Resolution"); Text("The desktop size games start with. Higher is sharper but more GPU work. For normal-size menus in games that don\u{2019}t scale them, pick \(ScreenSize.text(retina: false)) in the game.") }
                 Toggle(isOn: $s.metalHUD) { Text("Metal performance HUD"); Text("Frame rate and frame time overlay.") }
+                Toggle(isOn: Binding(get: { s.commandBothClick == true }, set: { s.commandBothClick = $0 ? true : nil })) {
+                    Text("Command key = left + right click"); Text("Tap Command to click both mouse buttons at once in games; hold it to keep both held. Handy on a trackpad.")
+                }
                 Toggle(isOn: $s.muted) { Text("Mute"); Text("Starts games with Windows audio off.") }
             }.formStyle(.grouped)
             HStack { Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)

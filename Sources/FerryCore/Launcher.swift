@@ -46,7 +46,7 @@ public final class Launcher: @unchecked Sendable {   // shared state below is lo
     /// AVX is in it too: Rosetta reads it when each process starts, and a game Steam starts inherits Steam's.
     /// So is NV12 (CPUFeatures.offerNV12), read by each process's media decoder the same way.
     static func sessionKey(_ a: Attempt, _ s: BottleSettings, avx: Bool = true, nv12: Bool = false, hands: Bool = false) -> String {
-        a.label + "|" + String(s.msync) + String(s.muted) + String(s.metalHUD) + "|" + String(s.retina) + (s.desktopSize ?? "") + String(s.gpuSpoof) + (avx ? "" : "noavx") + (nv12 ? "nv12" : "") + (hands ? "hands" : "") + "|" + String(sessionRevision)
+        a.label + "|" + String(s.msync) + String(s.muted) + String(s.metalHUD) + "|" + String(s.retina) + (s.desktopSize ?? "") + String(s.gpuSpoof) + (avx ? "" : "noavx") + (nv12 ? "nv12" : "") + (hands ? "hands" : "") + (s.commandBothClick == true ? "cmdboth" : "") + "|" + String(sessionRevision)
     }
 
     /// The last word after every layer failed. For DirectX 12 games Mullion is the main route and still a pre-release:

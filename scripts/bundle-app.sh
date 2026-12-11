@@ -32,8 +32,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>Ferry for Mac</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>0.1.1</string>
+  <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>NSHighResolutionCapable</key><true/>
@@ -43,7 +43,7 @@ PLIST
 # AC-3/DTS decode through FFmpeg's LGPL decoders), and ship every component's licence (licenses/NOTICES.md).
 GST="$APP/Contents/SharedSupport/engine/lib64/gstreamer/lib"
 rm -f "$GST"/gstreamer-1.0/libgst{x264,x265,a52dec,dtsdec}.dylib "$GST"/lib{a52,dca,x264,x265}*.dylib
-rm -rf "$APP/Contents/Resources/Licenses"; cp -R licenses "$APP/Contents/Resources/Licenses"
+rm -rf "$APP/Contents/Resources/Licenses"; rsync -a --exclude .claude --exclude .DS_Store licenses/ "$APP/Contents/Resources/Licenses/"
 # Privacy: compilers bake the build folder (a home path, so the builder's user name) into debug info.
 # Strip debug info from every shipped file that holds one, then refuse to finish if any is left.
 # The engine copy inside the app is a clone, so engine/ itself is never changed.

@@ -1,0 +1,48 @@
+--- a/dlls/winemac.drv/cocoa_app.h
++++ b/dlls/winemac.drv/cocoa_app.h
+@@ -84,6 +84,9 @@
+     BOOL        cursorHidden;
+     BOOL        clientWantsCursorHidden;
+     BOOL        ferryCursorDecoupled;
++    BOOL        ferryWarpPending;
++    CGFloat     ferryWarpDistance;
++    NSTimeInterval ferryWarpTime;
+ 
+     NSTimeInterval lastSetCursorPositionTime;
+ 
+--- a/dlls/winemac.drv/cocoa_app.m
++++ b/dlls/winemac.drv/cocoa_app.m
+@@ -1094,8 +1094,16 @@
+         if (want && !ferryCursorDecoupled)
+         {
+             CGRect r = clipCursorHandler.cursorClipRect;
++            CGPoint mid = CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)), cur = mid;
++            CGEventRef now = CGEventCreate(NULL);
++            if (now) { cur = CGEventGetLocation(now); CFRelease(now); }
+             ferryCursorDecoupled = TRUE;
+-            CGWarpMouseCursorPosition(CGPointMake(CGRectGetMidX(r), CGRectGetMidY(r)));
++            /* Ferry: macOS reports this warp as movement in the next mouse event. In relative mode that
++             * reached the game as one big turn: the camera jumped once each time a game took the mouse. */
++            ferryWarpDistance = hypot(mid.x - cur.x, mid.y - cur.y);
++            ferryWarpPending = ferryWarpDistance >= 1;
++            ferryWarpTime = [[NSProcessInfo processInfo] systemUptime];
++            CGWarpMouseCursorPosition(mid);
+             CGAssociateMouseAndMouseCursorPosition(false);
+         }
+         else if (!want && ferryCursorDecoupled)
+@@ -1527,6 +1535,15 @@
+                  * cursor; only deltas count. Clicks, SetCapture and ClipCursor ask for an absolute
+                  * baseline here (forceNextMouseMoveAbsolute), and sending the held point snapped the
+                  * game's cursor to the middle: the camera turned on about a third of GrabPack shots. */
++                if ([anEvent timestamp] <= ferryWarpTime)
++                    return;  /* queued before the pointer was moved to the middle */
++                if (ferryWarpPending)
++                {
++                    ferryWarpPending = FALSE;
++                    /* the first event after the warp carries the warp itself: drop it */
++                    if (hypot([anEvent deltaX], [anEvent deltaY]) >= ferryWarpDistance / 2)
++                        return;
++                }
+                 absolute = FALSE;
+                 forceNextMouseMoveAbsolute = FALSE;
+             }

@@ -92,6 +92,10 @@ grep -q ferryUpdateCursorDecoupling "$SRC/dlls/winemac.drv/cocoa_app.m" || \
   patch -d "$SRC" -p1 < "$ROOT/patches/mouse-decouple.patch" || { echo "FAIL: mouse-decouple.patch"; exit 1; }
 grep -q "no_move" "$SRC/dlls/winemac.drv/mouse.c" || \
   patch -d "$SRC" -p1 < "$ROOT/patches/mouse-click-no-move.patch" || { echo "FAIL: mouse-click-no-move.patch"; exit 1; }
+grep -q ferryWarpPending "$SRC/dlls/winemac.drv/cocoa_app.m" || \
+  patch -d "$SRC" -p1 < "$ROOT/patches/mouse-decouple-warp-jump.patch" || { echo "FAIL: mouse-decouple-warp-jump.patch"; exit 1; }
+grep -q FERRY_COMMAND_BOTH "$SRC/dlls/winemac.drv/mouse.c" || \
+  patch -d "$SRC" -p1 < "$ROOT/patches/command-both-click.patch" || { echo "FAIL: command-both-click.patch"; exit 1; }
 make -C "$OBJ" tools/sfnt2fon/sfnt2fon > "$LOGS/wine-tools.log" 2>&1 || { tail -20 "$LOGS/wine-tools.log"; exit 1; }
 install_name_tool -add_rpath "$P/lib" "$OBJ/tools/sfnt2fon/sfnt2fon" 2>/dev/null || true
 codesign -f -s - "$OBJ/tools/sfnt2fon/sfnt2fon" 2>/dev/null || true
