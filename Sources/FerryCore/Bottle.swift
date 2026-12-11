@@ -36,6 +36,9 @@ public struct BottleSettings: Codable, Equatable, Sendable {
     /// The Command key works as left + right mouse buttons together in games (tap = both click, hold = both held).
     /// Optional so older ferry.json files still decode. Wine patch: command-both-click.patch (FERRY_COMMAND_BOTH).
     public var commandBothClick: Bool?
+    /// true = let games tear (V-Sync not forced). nil = Ferry keeps every frame synced to the display, which
+    /// stops screen tearing. Wine patch: force-vsync.patch (FERRY_FORCE_VSYNC).
+    public var allowTearing: Bool?
     public var games: [String: GameSettings] = [:]
     public init() {}
 }

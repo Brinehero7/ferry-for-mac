@@ -1,0 +1,71 @@
+--- a/dlls/winemac.drv/cocoa_main.m
++++ b/dlls/winemac.drv/cocoa_main.m
+@@ -24,7 +24,32 @@
+ 
+ #include "macdrv_cocoa.h"
+ #import "cocoa_app.h"
++#import <objc/runtime.h>
+ 
++
++/* Ferry: screen tearing. Every graphics route (DXMT, Mullion, D3DMetal, MoltenVK under DXVK and vkd3d)
++ * presents through a CAMetalLayer and turns its displaySyncEnabled off when a game asks for no vsync,
++ * so frames swap mid-scan-out and the picture tears. With FERRY_FORCE_VSYNC=1 every layer keeps display
++ * sync on, whatever it is asked: frames wait for the display's refresh (up to 120 Hz on ProMotion). */
++static void (*ferry_set_display_sync_orig)(id, SEL, BOOL);
++
++static void ferry_set_display_sync(id self, SEL cmd, BOOL enabled)
++{
++    ferry_set_display_sync_orig(self, cmd, YES);
++}
++
++static void ferry_install_vsync(void)
++{
++    const char *v = getenv("FERRY_FORCE_VSYNC");
++    Class layer = NSClassFromString(@"CAMetalLayer");
++    Method m;
++
++    if (!v || strcmp(v, "1") || !layer) return;
++    m = class_getInstanceMethod(layer, NSSelectorFromString(@"setDisplaySyncEnabled:"));
++    if (m && !ferry_set_display_sync_orig)
++        ferry_set_display_sync_orig = (void (*)(id, SEL, BOOL))method_setImplementation(m, (IMP)ferry_set_display_sync);
++}
++
+ #pragma GCC diagnostic ignored "-Wdeclaration-after-statement"
+ 
+ 
+@@ -125,6 +150,8 @@
+     NSDate* timeLimit;
+     CFRunLoopSourceContext source_context = { 0 };
+ 
++    ferry_install_vsync();
++
+     /* Make sure Cocoa is in multi-threading mode by detaching a
+        do-nothing thread. */
+     [NSThread detachNewThreadSelector:@selector(self)
+--- a/dlls/winemac.drv/opengl.c
++++ b/dlls/winemac.drv/opengl.c
+@@ -1529,11 +1529,24 @@
+ /**********************************************************************
+  *              set_swap_interval
+  */
++static BOOL ferry_force_vsync(void)
++{
++    static int on = -1;
++    if (on < 0)
++    {
++        const char *v = getenv("FERRY_FORCE_VSYNC");
++        on = v && !strcmp(v, "1");
++    }
++    return on;
++}
++
+ static BOOL set_swap_interval(struct macdrv_context *context, long interval)
+ {
+     CGLError err;
+ 
+     if (!allow_vsync || !context->draw_hwnd) interval = 0;
++    /* Ferry: FERRY_FORCE_VSYNC=1 keeps OpenGL games synced to the display too (see cocoa_main.m) */
++    if (!interval && context->draw_hwnd && ferry_force_vsync()) interval = 1;
+ 
+     if (interval < 0) interval = -interval;
+     if (context->swap_interval == interval) return TRUE;

@@ -480,6 +480,9 @@ struct BottleSettingsSheet: View {
                 Toggle(isOn: Binding(get: { s.commandBothClick == true }, set: { s.commandBothClick = $0 ? true : nil })) {
                     Text("Command key = left + right click"); Text("Tap Command to click both mouse buttons at once in games; hold it to keep both held. Handy on a trackpad.")
                 }
+                Toggle(isOn: Binding(get: { s.allowTearing != true }, set: { s.allowTearing = $0 ? nil : true })) {
+                    Text("Prevent screen tearing"); Text("Keeps every frame in step with the display (V-Sync), up to its refresh rate. Turn off only for the lowest input delay.")
+                }
                 Toggle(isOn: $s.muted) { Text("Mute"); Text("Starts games with Windows audio off.") }
             }.formStyle(.grouped)
             HStack { Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
