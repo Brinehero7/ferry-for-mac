@@ -1,0 +1,85 @@
+diff -ru a/dlls/winecoreaudio.drv/authorization.m b/dlls/winecoreaudio.drv/authorization.m
+--- a/dlls/winecoreaudio.drv/authorization.m	2026-12-12 12:18:04
++++ b/dlls/winecoreaudio.drv/authorization.m	2026-12-12 12:18:37
+@@ -41,8 +41,6 @@
+ 
+ #endif
+ 
+-static NSString* const WineWillShowPermissionDialogNotification = @"WineWillShowPermissionDialogNotification";
+-static NSString* const WineDidShowPermissionDialogNotification = @"WineDidShowPermissionDialogNotification";
+ 
+ /***********************************************************************
+  *              CoreAudio_get_capture_authorization_status
+@@ -76,29 +74,27 @@
+  */
+ int CoreAudio_request_capture_authorization(void)
+ {
+-    __block int ret = -1;
+-    dispatch_semaphore_t semaphore;
+-    NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
++    /* Ferry: never wait for the answer. Upstream blocked the caller (a game's audio thread, often its main
++     * thread) on a semaphore until the user answered the macOS prompt. When macOS never answers, which it
++     * doesn't for a process whose app has no NSMicrophoneUsageDescription, Garry's Mod froze the moment it
++     * opened its voice-chat capture stream, and its own hang watchdog then quit it with exit code 1.
++     * The request is made once per process and answered in the background; until it is granted the capture
++     * stream records silence, as it does when access is denied. The will/did-show notifications are not
++     * posted: winemac uncaptures a fullscreen display on "will show" and only restores it on "did show",
++     * so a prompt that never appears would leave the game's fullscreen state stuck. */
++    static int asked;
++    NSAutoreleasePool* pool;
+ 
+-    if ([AVCaptureDevice respondsToSelector:@selector(requestAccessForMediaType:completionHandler:)])
+-    {
+-        [[NSNotificationCenter defaultCenter] postNotificationName:WineWillShowPermissionDialogNotification
+-                                                            object:nil];
+-        semaphore = dispatch_semaphore_create(0);
+-        [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio
+-                                 completionHandler:^(BOOL granted){
+-            dispatch_semaphore_signal(semaphore);
+-            ret = granted ? 1 : 0;
+-        }];
++    if (![AVCaptureDevice respondsToSelector:@selector(requestAccessForMediaType:completionHandler:)])
++        return -1;
++    if (__atomic_exchange_n(&asked, 1, __ATOMIC_SEQ_CST))
++        return PENDING;
+ 
+-        dispatch_semaphore_wait(semaphore, DISPATCH_TIME_FOREVER);
+-        dispatch_release(semaphore);
+-        [[NSNotificationCenter defaultCenter] postNotificationName:WineDidShowPermissionDialogNotification
+-                                                            object:nil];
+-    }
+-
++    pool = [[NSAutoreleasePool alloc] init];
++    [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio
++                             completionHandler:^(BOOL granted){ (void)granted; }];
+     [pool release];
+-    return ret;
++    return PENDING;
+ }
+ 
+ #else
+diff -ru a/dlls/winecoreaudio.drv/coreaudio.c b/dlls/winecoreaudio.drv/coreaudio.c
+--- a/dlls/winecoreaudio.drv/coreaudio.c	2026-12-12 12:18:04
++++ b/dlls/winecoreaudio.drv/coreaudio.c	2026-12-12 12:18:10
+@@ -791,6 +791,8 @@
+         if (authstatus == 0)
+             ERR_(winediag)("Microphone/audio capture permission was denied. "
+                            "This can be enabled under Security & Privacy in System Preferences.\n");
++        else if (authstatus == PENDING)
++            ERR_(winediag)("Asked macOS for microphone access; capture records silence until it is allowed.\n");
+     }
+ 
+     sc = AudioUnitInitialize(stream->unit);
+diff -ru a/dlls/winecoreaudio.drv/coreaudio_cocoa.h b/dlls/winecoreaudio.drv/coreaudio_cocoa.h
+--- a/dlls/winecoreaudio.drv/coreaudio_cocoa.h	2026-12-12 12:18:10
++++ b/dlls/winecoreaudio.drv/coreaudio_cocoa.h	2026-12-12 12:18:10
+@@ -29,6 +29,9 @@
+     AUTHORIZED     = 3
+ };
+ 
++/* Ferry: returned by CoreAudio_request_capture_authorization while the answer is still to come. */
++enum { PENDING = 4 };
++
+ extern int CoreAudio_get_capture_authorization_status(void);
+ extern int CoreAudio_request_capture_authorization(void);
+ 
