@@ -187,15 +187,16 @@ public final class Launcher: @unchecked Sendable {   // shared state below is lo
 
         // shortcut: arguments split on spaces (no quoting); fine for flags like -dx11 -windowed.
         let userArgs = gs.arguments.split(separator: " ").map(String.init)
+        let fixArgs = Self.gameFixArgs(game, userArgs: userArgs)
         let p = Process()
         p.executableURL = eng.wine
         let steam = bottle.cDrive.appendingPathComponent("Program Files (x86)/Steam/steam.exe")
         if let id = game.steamAppID, FileManager.default.fileExists(atPath: steam.path) {
             // Steam's own switches go before -applaunch: what follows the app id is handed to the game.
-            p.arguments = [steam.path] + Layers.steamClientArgs(attempt.layer) + ["-applaunch", String(id)] + attempt.args + userArgs
+            p.arguments = [steam.path] + Layers.steamClientArgs(attempt.layer) + ["-applaunch", String(id)] + fixArgs + attempt.args + userArgs
             p.currentDirectoryURL = steam.deletingLastPathComponent()
         } else {
-            p.arguments = [game.exe.path] + attempt.args + userArgs
+            p.arguments = [game.exe.path] + fixArgs + attempt.args + userArgs
             p.currentDirectoryURL = game.exe.deletingLastPathComponent()
         }
         p.environment = eng.environment(for: bottle, settings: settings, extra: extra)
@@ -267,6 +268,17 @@ public final class Launcher: @unchecked Sendable {   // shared state below is lo
             found = [Diagnose.Issue(title: t, detail: "No error was logged. Trying the next graphics layer.", fix: .nextLayer, isCrash: true)]
         }
         return found
+    }
+
+    /// Switches a game needs under Wine whatever the layer. The user's own launch arguments win.
+    /// Garry's Mod (4000): since its 10 Dec 2026 update gmod.exe starts gmod_win64.exe on any 64-bit Windows
+    /// (IsWow64Process). That build's 64-bit Chromium renderer crashes under Wine (null read in libcef.dll while
+    /// creating the first page), so the main menu shows "Menu failed to load". gmod.exe's own -force32bit keeps
+    /// the 32-bit build, whose 32-bit Chromium loads the menu.
+    static func gameFixArgs(_ game: Game, userArgs: [String]) -> [String] {
+        let lower = Set(userArgs.map { $0.lowercased() })
+        if game.steamAppID == 4000, lower.isDisjoint(with: ["-force32bit", "-force64bit"]) { return ["-force32bit"] }
+        return []
     }
 
     /// This user's processes. Wine on macOS rewrites each process's argv to its Windows command line
