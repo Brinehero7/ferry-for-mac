@@ -1,0 +1,69 @@
+diff -ru a/dlls/winemac.drv/cocoa_main.m b/dlls/winemac.drv/cocoa_main.m
+--- a/dlls/winemac.drv/cocoa_main.m	2026-12-11 22:46:06
++++ b/dlls/winemac.drv/cocoa_main.m	2026-12-11 22:46:06
+@@ -39,13 +39,29 @@
+     ferry_set_display_sync_orig(self, cmd, YES);
+ }
+ 
++/* Ferry: 1 while no window of this app can be seen (tabbed out of a full-screen game, or hidden). macOS stops
++ * giving a hidden window display refreshes, so an OpenGL swap that waits for one (the forced V-Sync above) can
++ * block until the window is seen again: Garry's Mod froze when tabbed out. opengl.c drops the forced V-Sync while
++ * this is set. */
++volatile int ferry_app_hidden = 0;
++
++static void ferry_track_visibility(void)
++{
++    [[NSNotificationCenter defaultCenter] addObserverForName:NSApplicationDidChangeOcclusionStateNotification
++                                                      object:nil queue:nil usingBlock:^(NSNotification *note){
++        ferry_app_hidden = !([NSApp occlusionState] & NSApplicationOcclusionStateVisible);
++    }];
++}
++
+ static void ferry_install_vsync(void)
+ {
+     const char *v = getenv("FERRY_ALLOW_TEARING");
+     Class layer = NSClassFromString(@"CAMetalLayer");
+     Method m;
+ 
+-    if ((v && !strcmp(v, "1")) || !layer) return;
++    if (v && !strcmp(v, "1")) return;
++    ferry_track_visibility();
++    if (!layer) return;
+     m = class_getInstanceMethod(layer, NSSelectorFromString(@"setDisplaySyncEnabled:"));
+     if (m && !ferry_set_display_sync_orig)
+         ferry_set_display_sync_orig = (void (*)(id, SEL, BOOL))method_setImplementation(m, (IMP)ferry_set_display_sync);
+diff -ru a/dlls/winemac.drv/opengl.c b/dlls/winemac.drv/opengl.c
+--- a/dlls/winemac.drv/opengl.c	2026-12-11 22:46:06
++++ b/dlls/winemac.drv/opengl.c	2026-12-11 22:46:06
+@@ -1529,6 +1529,8 @@
+ /**********************************************************************
+  *              set_swap_interval
+  */
++extern volatile int ferry_app_hidden;   /* cocoa_main.m */
++
+ static BOOL ferry_force_vsync(void)
+ {
+     static int on = -1;
+@@ -1546,7 +1548,12 @@
+ 
+     if (!allow_vsync || !context->draw_hwnd) interval = 0;
+     /* Ferry: keeps OpenGL games synced to the display too, unless FERRY_ALLOW_TEARING=1 (see cocoa_main.m) */
+-    if (!interval && context->draw_hwnd && ferry_force_vsync()) interval = 1;
++    if (ferry_force_vsync())
++    {
++        /* hidden: no refreshes arrive, so waiting for one (Ferry's or the game's own V-Sync) would freeze the game */
++        if (ferry_app_hidden) interval = 0;
++        else if (!interval && context->draw_hwnd) interval = 1;
++    }
+ 
+     if (interval < 0) interval = -interval;
+     if (context->swap_interval == interval) return TRUE;
+@@ -2885,6 +2892,8 @@
+     TRACE("%s context %p/%p/%p\n", debugstr_opengl_drawable(base), context, (context ? context->context : NULL),
+           (context ? context->cglcontext : NULL));
+ 
++    /* Ferry: re-check the forced V-Sync each frame, so it steps aside while the app is hidden (see cocoa_main.m) */
++    if (ferry_force_vsync()) set_swap_interval(context, base->interval);
+     macdrv_flush_opengl_context(context->context);
+     return TRUE;
+ }

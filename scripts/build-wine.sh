@@ -98,6 +98,8 @@ grep -q FERRY_COMMAND_BOTH "$SRC/dlls/winemac.drv/mouse.c" || \
   patch -d "$SRC" -p1 < "$ROOT/patches/command-both-click.patch" || { echo "FAIL: command-both-click.patch"; exit 1; }
 grep -q FERRY_ALLOW_TEARING "$SRC/dlls/winemac.drv/cocoa_main.m" || \
   patch -d "$SRC" -p1 < "$ROOT/patches/force-vsync.patch" || { echo "FAIL: force-vsync.patch"; exit 1; }
+grep -q ferry_app_hidden "$SRC/dlls/winemac.drv/cocoa_main.m" || \
+  patch -d "$SRC" -p1 < "$ROOT/patches/vsync-hidden.patch" || { echo "FAIL: vsync-hidden.patch"; exit 1; }
 make -C "$OBJ" tools/sfnt2fon/sfnt2fon > "$LOGS/wine-tools.log" 2>&1 || { tail -20 "$LOGS/wine-tools.log"; exit 1; }
 install_name_tool -add_rpath "$P/lib" "$OBJ/tools/sfnt2fon/sfnt2fon" 2>/dev/null || true
 codesign -f -s - "$OBJ/tools/sfnt2fon/sfnt2fon" 2>/dev/null || true
